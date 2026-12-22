@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hosiery factory manager</title>
+<meta name="claude:search" content="A working demo of hosiery manufacturing management software (a small ERP) with sample data. People take buyer orders, start production lots, move them from knitting to packing, track dyeing job work, yarn stock, piece-rate wages, GST invoices, costing and reports. Peacock-blue screens with a knitted-fabric chart of work on the floor.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;800&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="side">
+  <a id="brand" href="#overview"></a>
+  <nav id="nav" aria-label="Sections"></nav>
+  <p id="demo">Demo with sample data. Changes stay in this browser.
+    <button data-act="settings">Your factory details</button></p>
+</header>
+<main id="main" tabindex="-1"></main>
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
