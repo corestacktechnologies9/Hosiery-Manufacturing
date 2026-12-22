@@ -50,8 +50,8 @@ function say(text, undo = false) {
 // cols: [heading, cell html, is number]
 function table(id, cols, rows, none, foot = '') {
   if (!rows.length) return `<p class="empty">${esc(none)}</p>`;
-  return `<table class="stack" id="${id}"><thead><tr>${cols.map(c => `<th${c[2] ? ' class="n"' : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${
-    rows.map(r => `<tr>${cols.map(c => `<td data-l="${esc(c[0])}"${c[2] ? ' class="n"' : ''}>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody>${foot}</table>`;
+  return `<div class="card tight"><table class="stack" id="${id}"><thead><tr>${cols.map(c => `<th${c[2] ? ' class="n"' : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${
+    rows.map(r => `<tr>${cols.map(c => `<td data-l="${esc(c[0])}"${c[2] ? ' class="n"' : ''}>${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody>${foot}</table></div>`;
 }
 const head = (title, text, buttons = '') => `<div class="top"><div><h1>${esc(title)}</h1><p>${esc(text)}</p></div><div class="row">${buttons}</div></div>`;
 const search = label => `<input id="find" type="search" aria-label="${esc(label)}" placeholder="${esc(label)}" value="${esc(ui.find)}">`;
@@ -85,6 +85,12 @@ function alerts() {
   return out.sort((a, b) => b.n - a.n);
 }
 
+const ICONS = {
+  overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z', orders: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h3', production: 'M3 21V10l6 4v-4l6 4V4h6v17zM8 18h1M13 18h1',
+  jobwork: 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', stock: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8', wages: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-7 7-7s7 3 7 7M16 4a4 4 0 0 1 0 7M18 14c2 1 4 4 4 7',
+  invoices: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6', styles: 'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3a4 4 0 0 1-8 0z', parties: 'M4 21V5h10v16M14 10h6v11M2 21h20M8 9h2M8 13h2M8 17h2', reports: 'M4 4v16h16M8 16v-4M12 16V8M16 16v-6',
+};
+
 /* ---------- pages ---------- */
 const PAGES = {
   overview: ['Overview', () => {
@@ -94,16 +100,23 @@ const PAGES = {
       return { k, lots, n: sum(lots, l => F.pieces(l)), stuck: k === 'dye' && F.s.jobs.some(j => !j.back && j.due < t) };
     });
     const top = Math.max(1, ...at.map(a => a.n));
-    const info = F.s.orders.map(o => F.orderInfo(o)), late = info.filter(i => i.late).length, risk = info.filter(i => i.risk).length;
-    const title = late || risk ? [late && `${late} order${late > 1 ? 's' : ''} late`, risk && `${risk} at risk`].filter(Boolean).join(', ') : 'Every order is on time';
-    const owed = sum(F.s.invoices, v => F.invoiceSum(v).due), wages = sum(F.s.work.filter(w => !w.paid), w => w.pcs * w.rate);
+    const rows = F.s.orders.map(o => ({ o, i: F.orderInfo(o) })).filter(r => r.i.open).sort((a, b) => a.o.due.localeCompare(b.o.due));
+    const late = rows.filter(r => r.i.late).length, risk = rows.filter(r => r.i.risk).length;
+    const owed = sum(F.s.invoices, v => F.invoiceSum(v).due), overdue = sum(F.s.invoices.filter(v => v.due < t), v => F.invoiceSum(v).due);
+    const unpaid = F.s.work.filter(w => !w.paid), wages = sum(unpaid, w => w.pcs * w.rate);
     const span = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)).map(d => ({ d, n: sum(F.s.work.filter(w => w.op === 'stitch' && w.date === d), w => w.pcs) }));
     const max = Math.max(1, ...span.map(x => x.n));
-    return `<section class="floor"><h1>${esc(title)}</h1><p>${num(sum(at, a => a.n))} pieces are on the floor today, ${day(t)}. The taller the cloth, the more pieces are waiting at that stage.${at.some(a => a.stuck) ? ' Red cloth is overdue from the dyer.' : ''}</p>
-      <div class="cloth">${at.map(a => `<button data-act="go" data-arg="production" class="${a.stuck ? 'stuck' : ''}"><span><b>${num(a.n)}</b>${STAGES[a.k].name}</span><i style="height:${a.n / top * 72}%"></i></button>`).join('')}</div></section>
-      <section class="facts"><div><b>${info.filter(i => i.open).length}</b>open orders</div><div><b>${num(sum(info.filter(i => i.open), i => i.qty - i.shipped))}</b>pieces to deliver</div><div><b>${rs(owed)}</b>to collect</div><div><b>${rs(wages)}</b>wages to pay</div></section>
-      <div class="sec two" style="padding-top:28px"><section><h2>Needs attention</h2>${al.length ? `<ul class="todo">${al.map(a => `<li><div><h3>${esc(a.text)}</h3><small>${esc(a.sub)}</small></div>${act(...a.btn)}</li>`).join('')}</ul>` : '<p class="empty">Nothing needs action right now.</p>'}</section>
-      <section><h2>Pieces stitched each day</h2><p class="read mute" id="colRead">Last 14 days. Point at a bar for its count.</p>
+    const fact = (label, value, note, hot) => `<div class="card"><span>${label}</span><b>${value}</b><small${hot ? ' class="hot-t"' : ''}>${note}</small></div>`;
+    return head('Overview', day(t), act('Start a lot', 'newLot') + act('New order', 'newOrder', '', 'go')) +
+      `<section class="sec facts" style="padding-top:0">${
+        fact('Open orders', rows.length, late || risk ? [late && late + ' late', risk && risk + ' at risk'].filter(Boolean).join(', ') : 'All on time', late || risk)}${
+        fact('Pieces in production', num(sum(at, a => a.n)), `${live.length} lots running`)}${
+        fact('To collect', rs(owed), overdue ? rs(overdue) + ' overdue' : 'Nothing overdue', overdue)}${
+        fact('Wages to pay', rs(wages), new Set(unpaid.map(w => w.worker)).size + ' workers')}</section>
+      <div class="sec two" style="padding-block:2px"><section class="card"><h2>Pieces at each stage</h2><div class="stages">${at.map(a => `<button type="button" data-act="go" data-arg="production" class="${a.stuck ? 'stuck' : ''}"><span>${STAGES[a.k].name}</span><div><i style="width:${a.n / top * 100}%"></i></div><b>${num(a.n)}</b>${a.stuck ? '<small class="hot-t">Overdue from the dyer</small>' : ''}</button>`).join('')}</div></section>
+      <section class="card"><div class="head2"><h2>Needs attention</h2>${al.length > 5 ? `<small>Top 5 of ${al.length}</small>` : ''}</div>${al.length ? `<ul class="todo">${al.slice(0, 5).map(a => `<li><div><h3>${esc(a.text)}</h3><small>${esc(a.sub)}</small></div>${act(...a.btn)}</li>`).join('')}</ul>` : '<p class="mute">Nothing needs action right now.</p>'}</section></div>
+      <div class="sec two"><section class="card"><div class="head2"><h2>Next deliveries</h2><a href="#orders">All orders</a></div>${rows.length ? `<table><thead><tr><th>Order</th><th>Delivery</th><th>Status</th></tr></thead><tbody>${rows.slice(0, 5).map(r => `<tr><td>${link(r.o.id, 'order', r.o.id)}<small>${esc(F.party(r.o.party).name)}</small></td><td>${dueText(r.o, r.i)}</td><td>${orderTag(r.i)}</td></tr>`).join('')}</tbody></table>` : '<p class="mute">No open orders.</p>'}</section>
+      <section class="card"><h2>Pieces stitched each day</h2><p class="read mute" id="colRead">Last 14 days. Point at a bar for its count.</p>
       <div class="cols">${span.map(x => `<button type="button" data-read="${short(x.d)}: ${pcs(x.n)}" aria-label="${short(x.d)}: ${pcs(x.n)}"><i style="height:${x.n / max * 100}%"></i></button>`).join('')}</div>
       <div class="axis"><span>${short(span[0].d)}</span><span>Best day ${num(max)}</span><span>Today</span></div></section></div>`;
   }],
@@ -225,8 +238,8 @@ const PAGES = {
       return { p, age, sales: sum(F.s.invoices.filter(v => v.party === p.id), v => F.invoiceSum(v).taxable) };
     });
     return head('Reports', 'Where weight and pieces are lost, which styles earn most, and who owes money.') +
-      `<div class="sec two"><section><h2>Loss at each stage</h2><div class="hb">${loss.map(x => `<span>${STAGES[x.k].name}</span><div><i style="width:${Math.max(0, x.pct) / top * 100}%"></i></div><b>${num(x.pct, 1)}%</b>`).join('')}</div><p class="mute" style="margin-top:10px">Knitting and dyeing by weight, later stages by pieces. Cutting turns weight into pieces, so it is left out, as is socks knitting.</p></section>
-      <section><h2>Margin by style</h2><div class="hb">${margins.map(x => `<span>${esc(x.s.name)}</span><div><i class="${x.c.pct < 0 ? 'neg' : ''}" style="width:${Math.abs(x.c.pct) / mTop * 100}%"></i></div><b>${num(x.c.pct, 1)}%</b>`).join('')}</div></section></div>
+      `<div class="sec two"><section class="card"><h2>Loss at each stage</h2><div class="hb">${loss.map(x => `<span>${STAGES[x.k].name}</span><div><i style="width:${Math.max(0, x.pct) / top * 100}%"></i></div><b>${num(x.pct, 1)}%</b>`).join('')}</div><p class="mute" style="margin-top:10px">Knitting and dyeing by weight, later stages by pieces. Cutting turns weight into pieces, so it is left out, as is socks knitting.</p></section>
+      <section class="card"><h2>Margin by style</h2><div class="hb">${margins.map(x => `<span>${esc(x.s.name)}</span><div><i class="${x.c.pct < 0 ? 'neg' : ''}" style="width:${Math.abs(x.c.pct) / mTop * 100}%"></i></div><b>${num(x.c.pct, 1)}%</b>`).join('')}</div></section></div>
       <section class="sec"><h2>Money to collect by age</h2>${table('ageList', [['Buyer', r => esc(r.p.name)], ['Sales before tax', r => rs(r.sales), 1], ...['Not due', '1 to 30 days', '31 to 60 days', 'Over 60 days'].map((h, i) => [h, r => rs(r.age[i]), 1]), ['Total', r => `<b>${rs(sum(r.age))}</b>`, 1]], buyers, 'No buyers yet.')}</section>`;
   }],
 };
@@ -235,7 +248,7 @@ function render() {
   const id = PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview';
   const badge = {}; alerts().forEach(a => a.page && (badge[a.page] = (badge[a.page] || 0) + 1));
   $('#brand').textContent = F.s.co.name;
-  $('#nav').innerHTML = Object.entries(PAGES).map(([k, p]) => `<a href="#${k}"${k === id ? ' aria-current="page"' : ''}>${p[0]}${badge[k] ? `<b aria-label="${badge[k]} need attention">${badge[k]}</b>` : ''}</a>`).join('');
+  $('#nav').innerHTML = Object.entries(PAGES).map(([k, p]) => `<a href="#${k}"${k === id ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>${p[0]}${badge[k] ? `<b aria-label="${badge[k]} need attention">${badge[k]}</b>` : ''}</a>`).join('');
   const nav = $('#nav'), now = $('[aria-current]', nav); nav.scrollLeft = now.offsetLeft - nav.offsetLeft - 60;
   main.innerHTML = PAGES[id][1]();
 }
