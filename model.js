@@ -90,6 +90,37 @@ class Factory {
     return this.bom(styleId, pcs).map(b => ({ ...b, have: this.stock(b.item) }))
       .filter(b => b.qty > b.have).map(b => ({ ...b, short: r2(b.qty - b.have) }));
   }
+  // Material for several lines together, with 3% extra pieces for rejects.
+  materialFor(lines) {
+    const need = {};
+    lines.forEach(l => {
+      const pcs = sum(Object.values(l.sizes), q => Math.ceil(q * 1.03));
+      if (pcs) this.bom(l.style, pcs).forEach(b => need[b.item] = r2((need[b.item] || 0) + b.qty));
+    });
+    return need;
+  }
+  // Orders not yet in production, as one list of lines.
+  unplanned() {
+    const alloc = this.allocation();
+    return this.s.orders.filter(o => this.isOpen(o)).flatMap(o => this.orderInfo(o, alloc).toMake);
+  }
+  // What a buyer can be told while the order is still being typed in. Material
+  // already needed by other unplanned orders is not counted as free.
+  quote(lines) {
+    lines = lines.filter(l => total(l.sizes) > 0);
+    const need = this.materialFor(lines), held = this.materialFor(this.unplanned());
+    const short = Object.entries(need).map(([item, qty]) => ({ item, short: r2(qty - Math.max(0, this.stock(item) - (held[item] || 0))) })).filter(x => x.short > 0);
+    const days = Math.max(0, ...lines.map(l => sum(ROUTES[this.style(l.style).route].stages, k => STAGES[k].days)));
+    return { ready: addDays(today(), days), short };
+  }
+  // Buy enough for every unplanned order and still keep the reorder level.
+  toBuy() {
+    const need = this.materialFor(this.unplanned());
+    return this.s.items.map(i => {
+      const have = this.stock(i.id), use = need[i.id] || 0, buy = Math.ceil(use + i.min - have);
+      return { item: i.id, have, use, buy, cost: buy * this.lastRate(i.id) };
+    }).filter(x => x.buy > 0);
+  }
   costing(styleId) {
     const st = this.style(styleId), parts = { yarn: 0, trims: 0 };
     this.bom(styleId, 1000).forEach(b => {

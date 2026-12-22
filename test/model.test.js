@@ -66,3 +66,16 @@ test('size split and amount in words', () => {
   assert.equal(M.total(M.spread({ a: 3, b: 3, c: 1 }, 100)), 100);
   assert.equal(M.inWords(1234567), 'Rupees twelve lakh thirty-four thousand five hundred sixty-seven only');
 });
+
+test('the buying list covers unplanned orders and the reorder level', () => {
+  const f = fresh(), list = f.toBuy(), yarn = list.find(x => x.item === 'Y24');
+  assert.ok(yarn.use > yarn.have);
+  list.forEach(x => assert.ok(x.have + x.buy - x.use >= f.item(x.item).min));
+});
+
+test('a quote gives a finish date and names short material', () => {
+  const f = fresh();
+  assert.equal(f.quote([{ style: 'S520', sizes: { Kids: 10 } }]).ready, M.addDays(M.today(), 7));
+  assert.deepEqual(f.quote([{ style: 'S520', sizes: { Kids: 10 } }]).short, []);
+  assert.ok(f.quote([{ style: 'T310', sizes: { M: 500 } }]).short.some(x => x.item === 'Y24'));
+});
